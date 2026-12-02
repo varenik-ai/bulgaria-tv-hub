@@ -93,7 +93,7 @@ const CHANNELS = {
 // v16: выбор живого узла. Узлы источника отказывают по очереди (cdn11, us, ro, mx86), поэтому перед выдачей ссылки
 // воркер открывает плейлист: сначала обычный адрес, а если он не отвечает, те же путь и токен на других узлах.
 // us.glebul.com в запасные не берём: из РФ без VPN он не открывается, а проверка из Cloudflare этого не увидит.
-const SPARE_NODES = ['cdn1', 'cdn5', 'uk', 'mx86', 'ro'];
+const SPARE_NODES = ['cdn1', 'cdn2', 'cdn4', 'cdn5', 'uk', 'mx86', 'ro'];
 const PROBE_TIMEOUT_MS = 3000;
 const NODE_TTL_MS = 60000;
 const nodeCache = new Map(); // slug → { key: адрес без токена, until }; живёт в памяти одного экземпляра воркера
@@ -144,8 +144,14 @@ async function pickLiveUrl(slug, preferred, source) {
   return i >= 0 ? remember(rest[i]) : preferred;
 }
 
-async function getStreamUrl(slug) {
-  const pageUrl = `https://www.seirsanduk.online/?player=11&id=${slug}&pass=`;
+// v17 (02.12.2026): страница с ?player=11 стала отдавать пустое file:"" для 27 каналов из 37 (остались только спортивные).
+// Страница без player (так сайт открывает канал по умолчанию, «?id=…&pass=&hash=») отдаёт ссылки для всех 37.
+// Старый адрес оставлен запасным: если сайт вернёт всё обратно или изменит новый, воркер попробует второй.
+const SOURCE_PAGES = [
+  slug => `https://www.seirsanduk.online/?id=${slug}&pass=&hash=`,
+  slug => `https://www.seirsanduk.online/?player=11&id=${slug}&pass=`,
+];
+async function fetchSourceHtml(pageUrl) {
   const r = await fetch(pageUrl, {
     headers: {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
@@ -155,12 +161,20 @@ async function getStreamUrl(slug) {
     cf: { cacheEverything: false },
     redirect: 'follow',
   });
-  const html = await r.text();
-  // Найти любой m3u8 URL с токеном (e= параметр) — охватывает glebul.com, kupuvamsamo.online и др.
-  // Предпочитаем URL с e= (токен), иначе берём любой m3u8
-  const withToken = html.match(/https?:\/\/[^"'\s\\]+\.m3u8\?[^"'\s\\]*e=[^"'\s\\]*/);
-  const anyM3u8 = html.match(/https?:\/\/[^"'\s\\]+\.m3u8[^"'\s\\]*/);
-  const m = withToken || anyM3u8;
+  return r.text();
+}
+const M3U8_WITH_TOKEN = /https?:\/\/[^"'\s\\]+\.m3u8\?[^"'\s\\]*e=[^"'\s\\]*/;
+const M3U8_ANY = /https?:\/\/[^"'\s\\]+\.m3u8[^"'\s\\]*/;
+
+async function getStreamUrl(slug) {
+  let m = null;
+  for (const page of SOURCE_PAGES) {
+    const html = await fetchSourceHtml(page(slug));
+    // Предпочитаем URL с e= (токен), иначе берём любой m3u8
+    m = html.match(M3U8_WITH_TOKEN) || html.match(M3U8_ANY);
+    if (m) break;
+  }
+  // m3u8 с токеном (e=) охватывает glebul.com, kupuvamsamo.online и др.
   if (!m) return null;
   let streamUrl = m[0];
   const sourceUrl = streamUrl;
@@ -272,7 +286,7 @@ export default {
     }
 
     if (url.pathname === '/version') {
-      return new Response(JSON.stringify({ version: 'glebul-v16', channels: Object.keys(CHANNELS) }), {
+      return new Response(JSON.stringify({ version: 'glebul-v17', channels: Object.keys(CHANNELS) }), {
         headers: { ...CORS, 'Content-Type': 'application/json' }
       });
     }

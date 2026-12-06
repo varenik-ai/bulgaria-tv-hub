@@ -10,11 +10,47 @@ const PUBLIC_STREAMS = {
   btv: 'http://85.11.189.178:8080/bTV/index.m3u8',
   thevoice: 'https://bss1.neterra.tv/thevoice/thevoice.m3u8',
 };
+const IPTV_BG_ORIGIN = 'https://iptv-bg.com';
+const IPTV_BG_MEDIA = 'https://aistr.xyz:28791';
+const IPTV_BG_CHANNELS = {
+  bnt1: ['iptv/bnt1.php', 'bnt1'],
+  novatv: ['iptv/nova.php', 'novatv'],
+  kinonova: ['iptv/kinonova.php', 'kinonova'],
+  diemafamily: ['iptv/diemaf.php', 'diemafamily'],
+  diema: ['iptv/diema.php', 'diema'],
+  btvcinema: ['iptv/btvcinema.php', 'btvcinema'],
+  cartoon: ['streams/cartoonnetwork.php', 'cartoon'],
+};
+function isIptvBgMedia(url) {
+  return url.origin === IPTV_BG_MEDIA && Object.values(IPTV_BG_CHANNELS)
+    .some(([, channel]) => url.pathname.startsWith('/hls/' + channel + '/'));
+}
+async function getIptvBgStream(channel) {
+  const matchChannel = IPTV_BG_CHANNELS[channel];
+  if (!matchChannel) return null;
+  const [page, slug] = matchChannel;
+  try {
+    const response = await fetch(IPTV_BG_ORIGIN + '/' + page, {
+      headers: { Referer: IPTV_BG_ORIGIN + '/' },
+      signal: AbortSignal.timeout(6000),
+      redirect: 'error',
+    });
+    if (!response.ok) return null;
+    const match = (await response.text()).match(M3U8_WITH_TOKEN);
+    if (!match) return null;
+    const url = new URL(match[0].replaceAll('&amp;', '&'));
+    return url.origin === IPTV_BG_MEDIA && url.pathname === '/hls/' + slug + '/playlist.m3u8'
+      ? url.href : null;
+  } catch {
+    return null;
+  }
+}
 function isAllowedHost(u) {
   try {
     const url = new URL(u);
     if (url.origin === 'https://bss1.neterra.tv' && url.pathname.startsWith('/thevoice/')) return true;
     if (url.origin === new URL(PUBLIC_STREAMS.btv).origin && url.pathname.startsWith('/bTV/')) return true;
+    if (isIptvBgMedia(url)) return true;
     const h = url.hostname;
     return ALLOWED_HOSTS.some(d => h === d || h.endsWith('.' + d));
   } catch (e) { return false; }
@@ -209,7 +245,8 @@ async function getStreamUrl(slug) {
 // Проксирует плейлист/сегмент источника; в m3u8 переписывает адреса на воркер (нужно ТВ по AirPlay: телевизор сам ходит за потоком)
 async function proxyFetch(targetUrl, opts, req) {
   opts = opts || {};
-  const referer = 'https://www.seirsanduk.online/';
+  const source = new URL(targetUrl);
+  const referer = isIptvBgMedia(source) ? IPTV_BG_ORIGIN + '/' : 'https://www.seirsanduk.online/';
   try {
     const r = await fetch(targetUrl, {
       headers: {
@@ -226,11 +263,10 @@ async function proxyFetch(targetUrl, opts, req) {
     const isM3u8 = targetUrl.includes('.m3u8') || ct.includes('mpegurl');
     if (isM3u8 && r.ok) {
       const m3u8 = await r.text();
-      const baseDir = targetUrl.substring(0, targetUrl.lastIndexOf('/') + 1);
       const rewritten = m3u8.split('\n').map(line => {
         const t = line.trim();
         if (!t || t.startsWith('#')) return line;
-        const abs = t.startsWith('http') ? t : baseDir + t;
+        const abs = new URL(t, targetUrl).href;
         return WORKER_BASE + '/proxy?url=' + encodeURIComponent(abs);
       }).join('\n');
       hdrs.set('Content-Type', 'application/vnd.apple.mpegurl');
@@ -263,7 +299,7 @@ export default {
         status: 404, headers: { ...CORS, 'Content-Type': 'application/json' }
       });
       try {
-        const streamUrl = PUBLIC_STREAMS[ch] || await getStreamUrl(slug);
+        const streamUrl = PUBLIC_STREAMS[ch] || await getIptvBgStream(ch) || await getStreamUrl(slug);
         if (!streamUrl)
           return new Response(JSON.stringify({ error: 'no_url' }), {
             status: 502, headers: { ...CORS, 'Content-Type': 'application/json' }
@@ -272,7 +308,7 @@ export default {
         if (url.searchParams.get('native') === '1') return proxyFetch(streamUrl);
         // CDN источника отдаёт CORS (Access-Control-Allow-Origin: *) — отдаём прямую ссылку, плеер грузит сегменты сам.
         // ?proxy=1 — запасной путь через воркер (если прямой не открылся).
-        const out = url.searchParams.get('proxy') === '1' || streamUrl.startsWith('http://')
+        const out = url.searchParams.get('proxy') === '1' || streamUrl.startsWith('http://') || isIptvBgMedia(new URL(streamUrl))
           ? WORKER_BASE + '/proxy?url=' + encodeURIComponent(streamUrl)
           : streamUrl;
         return new Response(JSON.stringify({ url: out }), {
@@ -295,7 +331,7 @@ export default {
     }
 
     if (url.pathname === '/version') {
-      return new Response(JSON.stringify({ version: 'glebul-v20', channels: Object.keys(CHANNELS) }), {
+      return new Response(JSON.stringify({ version: 'glebul-v21', channels: Object.keys(CHANNELS) }), {
         headers: { ...CORS, 'Content-Type': 'application/json' }
       });
     }

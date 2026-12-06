@@ -6,9 +6,14 @@ const CORS = {
 
 // Хосты, которые разрешено проксировать (иначе /proxy — открытый прокси)
 const ALLOWED_HOSTS = ['glebul.com', 'kupuvamsamo.online'];
+const PUBLIC_STREAMS = {
+  thevoice: 'https://bss1.neterra.tv/thevoice/thevoice.m3u8',
+};
 function isAllowedHost(u) {
   try {
-    const h = new URL(u).hostname;
+    const url = new URL(u);
+    if (url.origin === 'https://bss1.neterra.tv' && url.pathname.startsWith('/thevoice/')) return true;
+    const h = url.hostname;
     return ALLOWED_HOSTS.some(d => h === d || h.endsWith('.' + d));
   } catch (e) { return false; }
 }
@@ -256,7 +261,7 @@ export default {
         status: 404, headers: { ...CORS, 'Content-Type': 'application/json' }
       });
       try {
-        const streamUrl = await getStreamUrl(slug);
+        const streamUrl = PUBLIC_STREAMS[ch] || await getStreamUrl(slug);
         if (!streamUrl)
           return new Response(JSON.stringify({ error: 'no_url' }), {
             status: 502, headers: { ...CORS, 'Content-Type': 'application/json' }
@@ -288,7 +293,7 @@ export default {
     }
 
     if (url.pathname === '/version') {
-      return new Response(JSON.stringify({ version: 'glebul-v18', channels: Object.keys(CHANNELS) }), {
+      return new Response(JSON.stringify({ version: 'glebul-v19', channels: Object.keys(CHANNELS) }), {
         headers: { ...CORS, 'Content-Type': 'application/json' }
       });
     }

@@ -44,23 +44,44 @@ def check(cid, worker, iface):
     except Exception:
         res['why'] = f'воркер: http {code}'; return res
     res['host'] = re.sub(r'https?://([^/]+)/.*', r'\1', url)
-    pl = url
+    for _ in range(2):
+        check_playlist(url, iface, res)
+        if res['ok']:
+            break
+    return res
+
+def playlist_uri(playlist, entry):
+    url = urljoin(playlist, entry)
+    if '?' not in url and '?' in playlist:
+        url += '?' + playlist.split('?', 1)[1]
+    return url
+
+def check_playlist(pl, iface, res):
     for _ in range(3):
-        code, body, _, _ = try_twice(lambda: (lambda c: (c[0] if c[0] == 200 and '#EXTM3U' in c[1] else 0, c[1], c[2], c[3]))(curl(pl, iface, 12)))
-        if not code:
-            res['why'] = 'плейлист не открылся'; return res
-        lines = [l.strip() for l in body.splitlines() if l.strip() and not l.startswith('#')]
-        if not lines:
-            res['why'] = 'плейлист пуст'; return res
-        nxt = urljoin(pl, lines[0])
-        if '?' not in nxt and '?' in pl: nxt += '?' + pl.split('?', 1)[1]
-        if nxt.split('?')[0].endswith('.m3u8'): pl = nxt; continue
-        code, _, size, secs = try_twice(lambda: (lambda c: (c[0] if c[0] == 200 and c[2] > 50000 else 0, '', c[2], c[3]))(curl(nxt, iface, 20, out=os.devnull)))
-        res['seg_bytes'], res['seg_s'] = size, secs
-        if code: res['ok'] = True
-        else: res['why'] = f'сегмент не скачался ({size} Б)'
-        return res
-    res['why'] = 'слишком много вложенных плейлистов'; return res
+        code, body, _, _ = curl(pl, iface, 12)
+        if code != 200 or not body.startswith('#EXTM3U'):
+            res['why'] = f'плейлист не открылся (HTTP {code})'
+            return
+        entries = [line for raw in body.splitlines() if (line := raw.strip()) and not line.startswith('#')]
+        if not entries:
+            res['why'] = 'плейлист пуст'
+            return
+        first = playlist_uri(pl, entries[0])
+        if first.split('?', 1)[0].endswith('.m3u8'):
+            pl = first
+            continue
+        # В live-плейлисте первый сегмент может уже исчезнуть. Берём один из свежих,
+        # оставляя последний запасным на случай, если он ещё не доступен на CDN.
+        for entry in entries[-2:]:
+            segment = playlist_uri(pl, entry)
+            code, _, size, secs = curl(segment, iface, 20, out=os.devnull)
+            res['seg_bytes'], res['seg_s'] = size, secs
+            if code == 200 and size > 50000:
+                res['ok'], res['why'] = True, ''
+                return
+            res['why'] = f'сегмент не скачался (HTTP {code}, {size} Б)'
+        return
+    res['why'] = 'слишком много вложенных плейлистов'
 
 def main():
     ap = argparse.ArgumentParser()

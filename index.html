@@ -63,6 +63,8 @@
 
     /* ── Video ── */
     #video-container { width:100%; aspect-ratio:16/9; max-height:52vh; background:#000; position:relative; overflow:hidden; touch-action:pinch-zoom; }
+    #broadcast-frame { position:absolute; inset:0; width:100%; height:100%; border:0; z-index:21; }
+    #pl.broadcaster-player :is(#video, #overlay, #unmute-btn, #airplay-btn, #cast-btn, #mode-btn, #quality-btn, #pip-btn) { display:none !important; }
     #video-container.css-fs { position:fixed !important; inset:0 !important; width:100vw !important; height:100vh !important; z-index:9999 !important; }
     /* v33: у окна видео в списке есть max-height и aspect-ratio (v22); в полном экране они обязаны сниматься, иначе плеер занимает 52% высоты и под ним виден список */
     #video-container.css-fs, #video-container:fullscreen, #video-container:-webkit-full-screen { max-height:none !important; aspect-ratio:auto !important; }
@@ -141,7 +143,7 @@
   <div class="cw"><div class="chips" id="chips"></div></div>
   <div class="list" id="list"></div>
   <button class="thank-btn" id="thank-btn-hub"></button>
-  <div style="margin-top:14px;font-size:11px;color:#333;text-align:center">v33 · <a href="privacy.html" id="privacy-link" style="color:inherit;text-decoration:none">Privacy</a></div>
+  <div style="margin-top:14px;font-size:11px;color:#333;text-align:center">v34 · <a href="privacy.html" id="privacy-link" style="color:inherit;text-decoration:none">Privacy</a></div>
 </div>
 </div>
 
@@ -325,6 +327,11 @@ const chTitle      = document.getElementById('ch-title');
 const liveBadgeTop = document.getElementById('live-badge-top');
 const video        = document.getElementById('video');
 const container    = document.getElementById('video-container');
+const broadcasterPlayers = {
+  bulgariaonair: 'https://i.cdn.bg/live/DUH6Ngk5qd',
+  euronews: 'https://i.cdn.bg/live/TkICd5m1Dt',
+};
+let broadcasterFrame = null;
 const overlay      = document.getElementById('overlay');
 const statusEl     = document.getElementById('status');
 const liveBadge    = document.getElementById('live-badge');
@@ -486,6 +493,7 @@ video.addEventListener('play', () => {
   if (isAndroid()) { const a=document.getElementById('audio-bg'); if(a) a.muted=true; }
 });
 document.addEventListener('visibilitychange', async () => {
+  if (broadcasterFrame) return;
   if (document.visibilityState==='hidden') {
     if (isIOS() || userPaused) return;
     setTimeout(async () => {
@@ -600,6 +608,10 @@ if (_airCapable) {
 }
 // ── Поток ──────────────────────────────────────────────────────────────────
 function stopStream() {
+  broadcasterFrame?.remove();
+  broadcasterFrame = null;
+  plEl.classList.remove('broadcaster-player');
+  window.__curUrl = null;
   if (hls) { hls.destroy(); hls=null; }
   if (hlsAudio) { hlsAudio.destroy(); hlsAudio=null; }
   video.src=''; liveBadge.style.display='none'; liveBadgeTop.style.display='none';
@@ -612,7 +624,7 @@ function loadStream(url) {
   if (window.__castActive) { setStatus('live'); if (window.__castOnStream) window.__castOnStream(); return; }
   userUnmuted=_soundWanted;
   const streamUrl = url;
-  stopStream(); setStatus('connecting'); unmuteBtn.style.display='none'; qualityBtnHide();
+  stopStream(); window.__curUrl = url; setStatus('connecting'); unmuteBtn.style.display='none'; qualityBtnHide();
   _lastProgressTime = Date.now(); _lastVideoTime = 0; _lastFrameCount = 0; _lastFrameProgressTime = Date.now();
   _playedOnce = false;
 
@@ -717,7 +729,7 @@ function _watchdogReconnect(statusKey) {
 const _onTv = () => !!video.webkitCurrentPlaybackTargetIsWireless;
 video.addEventListener('webkitcurrentplaybacktargetiswirelesschanged', () => { _lastProgressTime = _lastFrameProgressTime = Date.now(); });
 setInterval(() => {
-  if (window.__castActive || _onTv()) return;
+  if (broadcasterFrame || window.__castActive || _onTv()) return;
   if (!currentCh || video.seeking || _watchdogReconnecting || _gaveUp) return;
   if (video.readyState >= 3 && typeof video.getVideoPlaybackQuality === 'function') {
     const _vpq = video.getVideoPlaybackQuality();
@@ -750,16 +762,35 @@ setInterval(() => {
 }, 5000);
 
 async function init() {
-  if (!currentCh) return;
+  const ch = currentCh;
+  if (!ch) return;
+  const embed = broadcasterPlayers[ch.id];
+  if (embed) {
+    if (broadcasterFrame) return;
+    qualityBtnHide();
+    const frame = document.createElement('iframe');
+    frame.id = 'broadcast-frame';
+    frame.title = ch.name;
+    frame.allow = 'autoplay; fullscreen';
+    frame.allowFullscreen = true;
+    frame.src = embed;
+    broadcasterFrame = frame;
+    plEl.classList.add('broadcaster-player');
+    setStatus('live');
+    reloadBtn.style.display = 'none';
+    container.appendChild(frame);
+    return;
+  }
   setStatus('loading'); reloadBtn.style.display='none'; unmuteBtn.style.display='none';
   try {
     // Прямая ссылка на CDN (источник отдаёт CORS). После 2 неудач подряд — запасной путь через воркер (не для AirPlay: ТВ не дотянется до воркера).
     const _tv = _forceNative;
     const viaProxy = _failStreak >= 2 && !(_tv && _onTv()) ? '&proxy=1' : '';
-    const r = await fetch(currentCh.stream + '&t=' + Date.now() + viaProxy, { cache:'no-store' });
+    const r = await fetch(ch.stream + '&t=' + Date.now() + viaProxy, { cache:'no-store' });
     const d = await r.json();
+    if (currentCh !== ch) return;
     if (d.url) loadStream(_tv && !viaProxy ? tvUrl(d.url) : d.url); else { setStatus('errorUrl', true); _scheduleInit(2000); }
-  } catch(e) { setStatus('errorServer', true); _scheduleInit(2000); }
+  } catch(e) { if (currentCh === ch) { setStatus('errorServer', true); _scheduleInit(2000); } }
 }
 
 // ── Кнопки ─────────────────────────────────────────────────────────────────

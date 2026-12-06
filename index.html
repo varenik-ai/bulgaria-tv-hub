@@ -143,7 +143,7 @@
   <div class="cw"><div class="chips" id="chips"></div></div>
   <div class="list" id="list"></div>
   <button class="thank-btn" id="thank-btn-hub"></button>
-  <div style="margin-top:14px;font-size:11px;color:#333;text-align:center">v34 · <a href="privacy.html" id="privacy-link" style="color:inherit;text-decoration:none">Privacy</a></div>
+  <div style="margin-top:14px;font-size:11px;color:#333;text-align:center">v35 · <a href="privacy.html" id="privacy-link" style="color:inherit;text-decoration:none">Privacy</a></div>
 </div>
 </div>
 
@@ -196,6 +196,11 @@ const CHANNEL_GROUPS = [
       { id:'bulgariaonair', name:'Bulgaria On Air', desc:'Новини и анализи 24/7', icon:'BOA',  color:'#00838f', iconBg:'#0a1a1a', logo:'logos/bulgariaonair.png', stream: PROXY+'/stream?channel=bulgariaonair' },
       { id:'novanews',      name:'Nova News', desc:'Новини 24/7', icon:'NN',   color:'#d32f2f', iconBg:'#1a0a0a', logo:'logos/novanews.png', stream: PROXY+'/stream?channel=novanews' },
       { id:'euronews',      name:'Euronews BG', desc:'Новини от Европа и света', icon:'EN',   color:'#0d47a1', iconBg:'#0a0a1a', stream: PROXY+'/stream?channel=euronews' },
+      { id:'bloomberg', name:'Bloomberg TV Bulgaria', icon:'BT', color:'#1565c0', iconBg:'#151a23', stream: PROXY+'/stream?channel=bloomberg' },
+      { id:'kanal3', name:'Канал 3', icon:'К3', color:'#1565c0', iconBg:'#151a23', stream: PROXY+'/stream?channel=kanal3' },
+      { id:'evrokom', name:'Евроком', icon:'ЕК', color:'#1565c0', iconBg:'#151a23', stream: PROXY+'/stream?channel=evrokom' },
+      { id:'dstv', name:'DSTV', icon:'DS', color:'#1565c0', iconBg:'#151a23', stream: PROXY+'/stream?channel=dstv' },
+      { id:'skat', name:'СКАТ', icon:'СК', color:'#1565c0', iconBg:'#151a23', stream: PROXY+'/stream?channel=skat' },
     ]
   },
   {
@@ -209,6 +214,9 @@ const CHANNEL_GROUPS = [
       { id:'maxsport2',     name:'Max Sport 2', desc:'Футбол и спорт', icon:'MS2',  color:'#689f38', iconBg:'#0f1a0a', logo:'logos/maxsport2.png', stream: PROXY+'/stream?channel=maxsport2' },
       { id:'eurosport1',    name:'Eurosport 1', desc:'Спорт от цял свят', icon:'ES1',  color:'#f57f17', iconBg:'#1a1200', logo:'logos/eurosport1.png', stream: PROXY+'/stream?channel=eurosport1' },
       { id:'eurosport2',    name:'Eurosport 2', desc:'Още спорт на живо', icon:'ES2',  color:'#f9a825', iconBg:'#1a1200', logo:'logos/eurosport2.png', stream: PROXY+'/stream?channel=eurosport2' },
+      { id:'maxone', name:'Max One', icon:'M1', color:'#2e7d32', iconBg:'#151a23', stream: PROXY+'/stream?channel=maxone' },
+      { id:'maxsport3', name:'Max Sport 3', icon:'MS3', color:'#2e7d32', iconBg:'#151a23', stream: PROXY+'/stream?channel=maxsport3' },
+      { id:'maxsport4', name:'Max Sport 4', icon:'MS4', color:'#2e7d32', iconBg:'#151a23', stream: PROXY+'/stream?channel=maxsport4' },
     ]
   },
   {
@@ -223,6 +231,12 @@ const CHANNEL_GROUPS = [
       { id:'btvstory',      name:'bTV Story', desc:'Сериали и истории', icon:'STR',  color:'#d4ac0d', iconBg:'#1a1500', stream: PROXY+'/stream?channel=btvstory' },
       { id:'axn',           name:'AXN', desc:'Екшън сериали', icon:'AXN',  color:'#b71c1c', iconBg:'#1a0808', logo:'logos/axn.png', stream: PROXY+'/stream?channel=axn' },
       { id:'starchannel',   name:'Star Channel', desc:'Сериали и филми', icon:'ST',   color:'#ffd600', iconBg:'#1a1600', logo:'logos/starchannel.png', stream: PROXY+'/stream?channel=starchannel' },
+      { id:'epicdrama', name:'Epic Drama', icon:'ED', color:'#c0392b', iconBg:'#151a23', stream: PROXY+'/stream?channel=epicdrama' },
+      { id:'starcrime', name:'Star Crime', icon:'SC', color:'#c0392b', iconBg:'#151a23', stream: PROXY+'/stream?channel=starcrime' },
+      { id:'starlife', name:'Star Life', icon:'SL', color:'#c0392b', iconBg:'#151a23', stream: PROXY+'/stream?channel=starlife' },
+      { id:'axnblack', name:'AXN Black', icon:'AXB', color:'#c0392b', iconBg:'#151a23', stream: PROXY+'/stream?channel=axnblack' },
+      { id:'axnwhite', name:'AXN White', icon:'AXW', color:'#c0392b', iconBg:'#151a23', stream: PROXY+'/stream?channel=axnwhite' },
+      { id:'idxtra', name:'ID Xtra', icon:'ID', color:'#c0392b', iconBg:'#151a23', stream: PROXY+'/stream?channel=idxtra' },
     ]
   },
   {
@@ -232,6 +246,14 @@ const CHANNEL_GROUPS = [
       { id:'natgeo',        name:'Nat Geo', desc:'Наука и природа', icon:'NGO',  color:'#f9a825', iconBg:'#1a1400', logo:'logos/natgeo.png', stream: PROXY+'/stream?channel=natgeo' },
       { id:'tlc',           name:'TLC', desc:'Лайфстайл и реалити', icon:'TLC',  color:'#00acc1', iconBg:'#0a1418', logo:'logos/tlc.png', stream: PROXY+'/stream?channel=tlc' },
       { id:'ringbg',        name:'Ring BG', desc:'Спорт и борби', icon:'RNG',  color:'#7b1fa2', iconBg:'#150a1a', logo:'logos/ringbg.png', stream: PROXY+'/stream?channel=ringbg' },
+      { id:'fashiontv', name:'Code Fashion TV', icon:'CF', color:'#455a64', iconBg:'#151a23', stream: PROXY+'/stream?channel=fashiontv' },
+      { id:'foodnetwork', name:'Food Network', icon:'FN', color:'#455a64', iconBg:'#151a23', stream: PROXY+'/stream?channel=foodnetwork' },
+      { id:'natgeowild', name:'Nat Geo Wild', icon:'NGW', color:'#455a64', iconBg:'#151a23', stream: PROXY+'/stream?channel=natgeowild' },
+      { id:'travelchannel', name:'Travel Channel', icon:'TC', color:'#455a64', iconBg:'#151a23', stream: PROXY+'/stream?channel=travelchannel' },
+      { id:'traveltv', name:'Travel TV', icon:'TT', color:'#455a64', iconBg:'#151a23', stream: PROXY+'/stream?channel=traveltv' },
+      { id:'viasatexplore', name:'Viasat Explore', icon:'VE', color:'#455a64', iconBg:'#151a23', stream: PROXY+'/stream?channel=viasatexplore' },
+      { id:'vtk', name:'ВТК', icon:'ВТК', color:'#455a64', iconBg:'#151a23', stream: PROXY+'/stream?channel=vtk' },
+      { id:'kitchen24', name:'24 Kitchen', icon:'24', color:'#455a64', iconBg:'#151a23', stream: PROXY+'/stream?channel=kitchen24' },
     ]
   },
   {
@@ -240,6 +262,9 @@ const CHANNEL_GROUPS = [
       { id:'cartoon',       name:'Cartoon Network', desc:'Анимации за деца', icon:'CN',   color:'#e53935', iconBg:'#1a0a0a', logo:'logos/cartoon.png', stream: PROXY+'/stream?channel=cartoon' },
       { id:'nickelodeon',   name:'Nickelodeon', desc:'Анимации и шоута', icon:'NIK',  color:'#ff6f00', iconBg:'#1a1200', logo:'logos/nickelodeon.png', stream: PROXY+'/stream?channel=nickelodeon' },
       { id:'nickjr',        name:'Nick Jr', desc:'За най-малките', icon:'NJR',  color:'#ff8f00', iconBg:'#1a1400', logo:'logos/nickjr.png', stream: PROXY+'/stream?channel=nickjr' },
+      { id:'disney', name:'Disney Channel', icon:'DC', color:'#8e24aa', iconBg:'#151a23', stream: PROXY+'/stream?channel=disney' },
+      { id:'ekids', name:'E Kids', icon:'EK', color:'#8e24aa', iconBg:'#151a23', stream: PROXY+'/stream?channel=ekids' },
+      { id:'nicktoons', name:'Nicktoons', icon:'NT', color:'#8e24aa', iconBg:'#151a23', stream: PROXY+'/stream?channel=nicktoons' },
     ]
   },
   {
@@ -249,6 +274,9 @@ const CHANNEL_GROUPS = [
       { id:'planetafolk',   name:'Планета Фолк', desc:'Народна музика', icon:'ПФ',   color:'#c2185b', iconBg:'#180a12', logo:'logos/planetafolk.png', stream: PROXY+'/stream?channel=planetafolk' },
       { id:'thevoice',      name:'The Voice', desc:'Музикални клипове', icon:'TV',   color:'#ab47bc', iconBg:'#150a18', logo:'logos/thevoice.png', stream: PROXY+'/stream?channel=thevoice' },
       { id:'folklortv',     name:'Фолклор ТВ', desc:'Фолклор и народни песни', icon:'ФТ',   color:'#6a1f7a', iconBg:'#120a15', logo:'logos/folklortv.png', stream: PROXY+'/stream?channel=folklortv' },
+      { id:'citytv', name:'City TV', icon:'CTV', color:'#ad1457', iconBg:'#151a23', stream: PROXY+'/stream?channel=citytv' },
+      { id:'rodinatv', name:'Родина ТВ', icon:'РТ', color:'#ad1457', iconBg:'#151a23', stream: PROXY+'/stream?channel=rodinatv' },
+      { id:'tiankov', name:'Тянков ТВ', icon:'ТТ', color:'#ad1457', iconBg:'#151a23', stream: PROXY+'/stream?channel=tiankov' },
     ]
   },
 ];

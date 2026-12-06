@@ -81,6 +81,7 @@ const CHANNELS = {
   diemasport:    'hd-diema-sport-hd',
   diemasport2:   'hd-diema-sport-2-hd',
   diemasport3:   'hd-diema-sport-3-hd',
+  maxone:        'hd-max-one-hd',
   maxsport1:     'hd-max-sport-1-hd',
   maxsport2:     'hd-max-sport-2-hd',
   maxsport3:     'hd-max-sport-3-hd',
@@ -136,7 +137,7 @@ const CHANNELS = {
 // v16: выбор живого узла. Узлы источника отказывают по очереди (cdn11, us, ro, mx86), поэтому перед выдачей ссылки
 // воркер открывает плейлист: сначала обычный адрес, а если он не отвечает, те же путь и токен на других узлах.
 // us.glebul.com в запасные не берём: из РФ без VPN он не открывается, а проверка из Cloudflare этого не увидит.
-const SPARE_NODES = ['cdn1', 'cdn2', 'cdn4', 'cdn5', 'uk', 'mx86', 'ro'];
+const SPARE_NODES = ['cdn1', 'cdn2', 'cdn3', 'cdn4', 'cdn5', 'uk', 'mx86', 'ro'];
 const PROBE_TIMEOUT_MS = 3000;
 const NODE_TTL_MS = 60000;
 const nodeCache = new Map(); // slug → { key: адрес без токена, until }; живёт в памяти одного экземпляра воркера
@@ -208,6 +209,29 @@ async function fetchSourceHtml(pageUrl) {
 }
 const M3U8_WITH_TOKEN = /https?:\/\/[^"'\s\\]+\.m3u8\?[^"'\s\\]*e=[^"'\s\\]*/;
 const M3U8_ANY = /https?:\/\/[^"'\s\\]+\.m3u8[^"'\s\\]*/;
+
+const SEIR_CATALOG = 'https://www.seir-sanduk.com';
+
+async function getCatalogStream(slug) {
+  try {
+    const response = await fetch(SEIR_CATALOG + '/' + slug + '-online', {
+      headers: { Referer: SEIR_CATALOG + '/index.php' },
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!response.ok) return null;
+    const html = await response.text();
+    const matches = html.match(new RegExp(M3U8_ANY.source, 'g')) || [];
+    for (const match of matches) {
+      const url = new URL(match.replaceAll('&amp;', '&'));
+      if (url.protocol !== 'https:' || url.pathname !== '/hls/' + slug + '/index.m3u8') continue;
+      if (url.hostname.endsWith('.glebul.com')) return url.href;
+      if (url.hostname === 'cdn8.stgledai.org' && await isPlaylistAlive(url.href)) return url.href;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
 
 async function getStreamUrl(slug) {
   let streamUrl = null;
@@ -299,7 +323,8 @@ export default {
         status: 404, headers: { ...CORS, 'Content-Type': 'application/json' }
       });
       try {
-        const streamUrl = PUBLIC_STREAMS[ch] || await getIptvBgStream(ch) || await getStreamUrl(slug);
+        const streamUrl = ch === 'thevoice' ? PUBLIC_STREAMS.thevoice :
+          await getCatalogStream(slug) || await getIptvBgStream(ch) || await getStreamUrl(slug) || PUBLIC_STREAMS[ch];
         if (!streamUrl)
           return new Response(JSON.stringify({ error: 'no_url' }), {
             status: 502, headers: { ...CORS, 'Content-Type': 'application/json' }
@@ -331,7 +356,7 @@ export default {
     }
 
     if (url.pathname === '/version') {
-      return new Response(JSON.stringify({ version: 'glebul-v21', channels: Object.keys(CHANNELS) }), {
+      return new Response(JSON.stringify({ version: 'glebul-v22', channels: Object.keys(CHANNELS) }), {
         headers: { ...CORS, 'Content-Type': 'application/json' }
       });
     }

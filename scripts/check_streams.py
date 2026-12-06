@@ -10,7 +10,7 @@
 """
 import argparse, concurrent.futures as cf, json, os, re, subprocess, sys, time
 from collections import defaultdict
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qs, urljoin, urlsplit
 
 UA = 'AppleCoreMedia/1.0.0'
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -39,6 +39,10 @@ def channel_ids():
 
 def stream_identity(url):
     parsed = urlsplit(url)
+    if parsed.path == '/proxy':
+        target = parse_qs(parsed.query).get('url', [])
+        if target:
+            parsed = urlsplit(target[0])
     return (parsed.hostname or '', parsed.path)
 
 
@@ -76,7 +80,7 @@ def check_playlist(pl, iface, res):
             res['why'] = 'плейлист пуст'
             return
         first = playlist_uri(pl, entries[0])
-        if first.split('?', 1)[0].endswith('.m3u8'):
+        if stream_identity(first)[1].endswith('.m3u8'):
             pl = first
             continue
         # В live-плейлисте первый сегмент может уже исчезнуть. Берём один из свежих,

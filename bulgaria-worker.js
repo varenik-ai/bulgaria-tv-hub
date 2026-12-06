@@ -7,12 +7,14 @@ const CORS = {
 // Хосты, которые разрешено проксировать (иначе /proxy — открытый прокси)
 const ALLOWED_HOSTS = ['glebul.com', 'kupuvamsamo.online'];
 const PUBLIC_STREAMS = {
+  btv: 'http://85.11.189.178:8080/bTV/index.m3u8',
   thevoice: 'https://bss1.neterra.tv/thevoice/thevoice.m3u8',
 };
 function isAllowedHost(u) {
   try {
     const url = new URL(u);
     if (url.origin === 'https://bss1.neterra.tv' && url.pathname.startsWith('/thevoice/')) return true;
+    if (url.origin === new URL(PUBLIC_STREAMS.btv).origin && url.pathname.startsWith('/bTV/')) return true;
     const h = url.hostname;
     return ALLOWED_HOSTS.some(d => h === d || h.endsWith('.' + d));
   } catch (e) { return false; }
@@ -270,7 +272,7 @@ export default {
         if (url.searchParams.get('native') === '1') return proxyFetch(streamUrl);
         // CDN источника отдаёт CORS (Access-Control-Allow-Origin: *) — отдаём прямую ссылку, плеер грузит сегменты сам.
         // ?proxy=1 — запасной путь через воркер (если прямой не открылся).
-        const out = url.searchParams.get('proxy') === '1'
+        const out = url.searchParams.get('proxy') === '1' || streamUrl.startsWith('http://')
           ? WORKER_BASE + '/proxy?url=' + encodeURIComponent(streamUrl)
           : streamUrl;
         return new Response(JSON.stringify({ url: out }), {
@@ -293,7 +295,7 @@ export default {
     }
 
     if (url.pathname === '/version') {
-      return new Response(JSON.stringify({ version: 'glebul-v19', channels: Object.keys(CHANNELS) }), {
+      return new Response(JSON.stringify({ version: 'glebul-v20', channels: Object.keys(CHANNELS) }), {
         headers: { ...CORS, 'Content-Type': 'application/json' }
       });
     }

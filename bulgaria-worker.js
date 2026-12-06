@@ -167,16 +167,18 @@ const M3U8_WITH_TOKEN = /https?:\/\/[^"'\s\\]+\.m3u8\?[^"'\s\\]*e=[^"'\s\\]*/;
 const M3U8_ANY = /https?:\/\/[^"'\s\\]+\.m3u8[^"'\s\\]*/;
 
 async function getStreamUrl(slug) {
-  let m = null;
+  let streamUrl = null;
   for (const page of SOURCE_PAGES) {
     const html = await fetchSourceHtml(page(slug));
-    // Предпочитаем URL с e= (токен), иначе берём любой m3u8
-    m = html.match(M3U8_WITH_TOKEN) || html.match(M3U8_ANY);
-    if (m) break;
+    const match = html.match(M3U8_WITH_TOKEN) || html.match(M3U8_ANY);
+    if (!match) continue;
+    const url = new URL(match[0]);
+    // Seir Sanduk подставляет эфир Еврокома на страницах других каналов.
+    if (slug !== CHANNELS.evrokom && /^\/evrokom(?:_hd)?\//i.test(url.pathname)) continue;
+    streamUrl = match[0];
+    break;
   }
-  // m3u8 с токеном (e=) охватывает glebul.com, kupuvamsamo.online и др.
-  if (!m) return null;
-  let streamUrl = m[0];
+  if (!streamUrl) return null;
   const sourceUrl = streamUrl;
   // ro.glebul.com заблокирован для Cloudflare IP — конвертируем в cdn1.glebul.com (v15)
   // Токены совместимы между CDN: e= и hash= работают на cdn1
@@ -286,7 +288,7 @@ export default {
     }
 
     if (url.pathname === '/version') {
-      return new Response(JSON.stringify({ version: 'glebul-v17', channels: Object.keys(CHANNELS) }), {
+      return new Response(JSON.stringify({ version: 'glebul-v18', channels: Object.keys(CHANNELS) }), {
         headers: { ...CORS, 'Content-Type': 'application/json' }
       });
     }

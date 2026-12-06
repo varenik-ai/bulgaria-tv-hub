@@ -10,7 +10,7 @@
 """
 import argparse, concurrent.futures as cf, json, os, re, subprocess, sys, time
 from collections import defaultdict
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 UA = 'AppleCoreMedia/1.0.0'
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -37,13 +37,22 @@ def channel_ids():
     s = open(os.path.join(ROOT, 'index.html'), encoding='utf8').read()
     return re.findall(r"\{ id:'(\w+)'", s)
 
+def stream_identity(url):
+    parsed = urlsplit(url)
+    return (parsed.hostname or '', parsed.path)
+
+
 def check(cid, worker, iface):
     res = {'id': cid, 'host': '', 'ok': False, 'why': '', 'seg_bytes': 0, 'seg_s': 0.0}
     code, body, _, _ = try_twice(lambda: curl(f'{worker}/stream?channel={cid}', None, 20))
     try: url = json.loads(body)['url']
     except Exception:
         res['why'] = f'воркер: http {code}'; return res
-    res['host'] = re.sub(r'https?://([^/]+)/.*', r'\1', url)
+    res['host'], path = stream_identity(url)
+    res['stream'] = (res['host'], path)
+    if cid != 'evrokom' and re.match(r'^/evrokom(?:_hd)?/', path, re.I):
+        res['why'] = 'источник подставил поток Еврокома'
+        return res
     for _ in range(2):
         check_playlist(url, iface, res)
         if res['ok']:
@@ -92,6 +101,17 @@ def main():
     ids = channel_ids()
     with cf.ThreadPoolExecutor(max_workers=5) as ex:
         results = list(ex.map(lambda c: check(c, a.worker, a.iface), ids))
+    by_stream = defaultdict(list)
+    for result in results:
+        stream = result.pop('stream', None)
+        if result['ok']:
+            by_stream[stream].append(result)
+    for channels in by_stream.values():
+        if len(channels) > 1:
+            ids = ', '.join(result['id'] for result in channels)
+            for result in channels:
+                result['ok'] = False
+                result['why'] = f'один адрес потока у каналов: {ids}'
     bad = [r for r in results if not r['ok']]
     by_host = defaultdict(lambda: [0, 0])
     for r in results:
@@ -108,7 +128,7 @@ def main():
         open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf8').write(text + '\n')
     json.dump({'checked_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'where': where, 'hosts': {h: {'ok': v[0], 'fail': v[1]} for h, v in by_host.items()}, 'channels': results}, open(a.json, 'w', encoding='utf8'), ensure_ascii=False, indent=1)
     if len(bad) == 1: print(f"::warning::Не играет канал {bad[0]['id']}: {bad[0]['why']}")
-    problem = len(bad) >= 2 or dead_hosts or any(r['why'].startswith('воркер') for r in results)
+    problem = len(bad) >= 2 or dead_hosts or any(r['why'].startswith(('воркер', 'источник подставил')) for r in results)
     if dead_hosts: print('::error::Мёртвый узел: ' + ', '.join(dead_hosts))
     if problem: print(f'::error::Не играют каналы: {", ".join(r["id"] for r in bad)}')
     sys.exit(1 if problem else 0)

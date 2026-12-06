@@ -50,7 +50,7 @@ function isAllowedHost(u) {
     const url = new URL(u);
     if (url.origin === 'https://bss1.neterra.tv' && url.pathname.startsWith('/thevoice/')) return true;
     if (url.origin === new URL(PUBLIC_STREAMS.btv).origin && url.pathname.startsWith('/bTV/')) return true;
-    if (isIptvBgMedia(url)) return true;
+    if (isIptvBgMedia(url) || (url.origin === 'https://cdn8.stgledai.org' && url.pathname.startsWith('/hls/'))) return true;
     const h = url.hostname;
     return ALLOWED_HOSTS.some(d => h === d || h.endsWith('.' + d));
   } catch (e) { return false; }
@@ -212,20 +212,74 @@ const M3U8_ANY = /https?:\/\/[^"'\s\\]+\.m3u8[^"'\s\\]*/;
 
 const SEIR_CATALOG = 'https://www.seir-sanduk.com';
 
+async function catalogStreamPlays(url) {
+  const signal = AbortSignal.timeout(PROBE_TIMEOUT_MS);
+  let playlistUrl = url;
+  try {
+    for (let depth = 0; depth < 3; depth++) {
+      const probe = new URL(playlistUrl);
+      probe.searchParams.set('probe', '1');
+      const response = await fetch(probe, { signal, redirect: 'error' });
+      if (!response.ok) return false;
+      const text = await response.text();
+      if (!text.startsWith('#EXTM3U')) return false;
+      const entries = text.split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('#'));
+      if (!entries.length) return false;
+      if (text.includes('#EXT-X-STREAM-INF')) {
+        playlistUrl = new URL(entries[0], playlistUrl).href;
+        if (!isCatalogMedia(new URL(playlistUrl))) return false;
+        continue;
+      }
+      const segmentUrl = new URL(entries.at(-2) || entries.at(-1), playlistUrl);
+      if (!isCatalogMedia(segmentUrl)) return false;
+      const segment = await fetch(segmentUrl, {
+        signal, redirect: 'error', headers: { Range: 'bytes=0-65535' },
+      });
+      if (!segment.ok || !segment.body) return false;
+      const length = Number(segment.headers.get('Content-Length'));
+      const reader = segment.body.getReader();
+      const { value } = await reader.read();
+      await reader.cancel();
+      return Boolean(value?.length && (length >= 50000 || (!length && value.length >= 188)));
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+function isCatalogMedia(url) {
+  return url.protocol === 'https:' &&
+    (url.hostname.endsWith('.glebul.com') || url.hostname === 'cdn8.stgledai.org');
+}
+
 async function getCatalogStream(slug) {
   try {
-    const response = await fetch(SEIR_CATALOG + '/' + slug + '-online', {
+    const page = new URL('/' + slug + '-online', SEIR_CATALOG);
+    page.searchParams.set('_', Date.now());
+    const response = await fetch(page, {
       headers: { Referer: SEIR_CATALOG + '/index.php' },
       signal: AbortSignal.timeout(6000),
     });
     if (!response.ok) return null;
     const html = await response.text();
     const matches = html.match(new RegExp(M3U8_ANY.source, 'g')) || [];
-    for (const match of matches) {
+    for (const match of new Set(matches)) {
       const url = new URL(match.replaceAll('&amp;', '&'));
-      if (url.protocol !== 'https:' || url.pathname !== '/hls/' + slug + '/index.m3u8') continue;
-      if (url.hostname.endsWith('.glebul.com')) return url.href;
-      if (url.hostname === 'cdn8.stgledai.org' && await isPlaylistAlive(url.href)) return url.href;
+      if (!isCatalogMedia(url) || url.pathname !== '/hls/' + slug + '/index.m3u8') continue;
+      if (await catalogStreamPlays(url.href)) return url.href;
+      if (url.hostname === 'cdn8.stgledai.org') continue;
+      const backups = ['cdn3', 'cdn4', 'cdn5', 'cdn1', 'mx86']
+        .map(node => new URL(url.href.replace(url.hostname, node + '.glebul.com')).href)
+        .filter(candidate => candidate !== url.href);
+      try {
+        return await Promise.any(backups.map(async candidate => {
+          if (await catalogStreamPlays(candidate)) return candidate;
+          throw new Error('unavailable stream');
+        }));
+      } catch {
+        continue;
+      }
     }
   } catch {
     return null;
@@ -323,8 +377,9 @@ export default {
         status: 404, headers: { ...CORS, 'Content-Type': 'application/json' }
       });
       try {
-        const streamUrl = ch === 'thevoice' ? PUBLIC_STREAMS.thevoice :
-          await getCatalogStream(slug) || await getIptvBgStream(ch) || await getStreamUrl(slug) || PUBLIC_STREAMS[ch];
+        const catalogUrl = ch === 'thevoice' ? null : await getCatalogStream(slug);
+        const streamUrl = catalogUrl || PUBLIC_STREAMS[ch] ||
+          await getIptvBgStream(ch) || await getStreamUrl(slug);
         if (!streamUrl)
           return new Response(JSON.stringify({ error: 'no_url' }), {
             status: 502, headers: { ...CORS, 'Content-Type': 'application/json' }
@@ -333,7 +388,7 @@ export default {
         if (url.searchParams.get('native') === '1') return proxyFetch(streamUrl);
         // CDN источника отдаёт CORS (Access-Control-Allow-Origin: *) — отдаём прямую ссылку, плеер грузит сегменты сам.
         // ?proxy=1 — запасной путь через воркер (если прямой не открылся).
-        const out = url.searchParams.get('proxy') === '1' || streamUrl.startsWith('http://') || isIptvBgMedia(new URL(streamUrl))
+        const out = catalogUrl || url.searchParams.get('proxy') === '1' || streamUrl.startsWith('http://') || isIptvBgMedia(new URL(streamUrl))
           ? WORKER_BASE + '/proxy?url=' + encodeURIComponent(streamUrl)
           : streamUrl;
         return new Response(JSON.stringify({ url: out }), {
@@ -356,7 +411,7 @@ export default {
     }
 
     if (url.pathname === '/version') {
-      return new Response(JSON.stringify({ version: 'glebul-v22', channels: Object.keys(CHANNELS) }), {
+      return new Response(JSON.stringify({ version: 'glebul-v23', channels: Object.keys(CHANNELS) }), {
         headers: { ...CORS, 'Content-Type': 'application/json' }
       });
     }
